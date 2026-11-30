@@ -4,7 +4,7 @@
 
 <img src="https://b1ack.net/img/b1ack.svg" alt="B1ackOS Logo" width="140"/>
 
-# B1ackOS GNU/Linux
+# TEST
 
 **An international operating system based on Debian, designed to simplify package installation and ensure a high degree of privacy.**
 
