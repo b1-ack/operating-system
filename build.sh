@@ -36,8 +36,9 @@ HELP
   esac
 done
 
+SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
 if [ "$EUID" -ne 0 ]; then
-  exec sudo bash "$0" "$@"
+  exec sudo bash "$SCRIPT_PATH" "$@"
 fi
 
 as_user() {
@@ -90,7 +91,7 @@ if ! which git lb &>/dev/null; then
 fi
 
 OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-$ARCH.iso"
-cd "$(dirname "$0")"
+cd "$(dirname -- "$SCRIPT_PATH")"
 BUILD=$(as_user mktemp -d "/var/tmp/B1ackOS-$ARCH.XXXXXX")
 if [ "$CLEAR" = 1 ]; then
   trap remove_build EXIT
@@ -187,9 +188,8 @@ printf '\033[32mISO saved to \033[97m"%s"\033[0m\n' "$OUTPUT"
 SHA256=$(sha256sum < "$OUTPUT")
 printf '\033[32mSHA256: \033[97m%s\033[0m\n' "${SHA256%% *}"
 
-: <<'CAT'
-      |\      _,,,---,,_
-      /,`.-'`'    -.  ;-;;,_
-     |,4-  ) )-,_. ,\ (  `'-'
-    '---''(_/--'  `-'\_)
-CAT
+
+#      |\      _,,,---,,_
+#      /,`.-'`'    -.  ;-;;,_
+#     |,4-  ) )-,_. ,\ (  `'-'
+#    '---''(_/--'  `-'\_)
