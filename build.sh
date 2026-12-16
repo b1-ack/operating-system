@@ -84,6 +84,11 @@ if [ -z "$ARCH" ]; then
   esac
 fi
 
+if ! which git lb &>/dev/null; then
+  echo "Installing git and live-build..."
+  apt install -y git live-build
+fi
+
 OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-$ARCH.iso"
 cd "$(dirname "$0")"
 BUILD=$(as_user mktemp -d "/var/tmp/B1ackOS-$ARCH.XXXXXX")
@@ -152,11 +157,6 @@ if [[ ! $KERNEL =~ ^[0-9][a-z0-9.+~-]*-$FLAVOUR$ ]]; then
   exit 1
 fi
 echo "Live kernel: $KERNEL"
-
-if ! which lb &>/dev/null; then
-  echo "Installing live-build..."
-  apt install -y live-build
-fi
 
 as_user bash "$SRC/lb.sh"
 as_user cp -a "$SRC/config" .
