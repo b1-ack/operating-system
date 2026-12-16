@@ -11,7 +11,16 @@ pip3 install --user --break-system-packages torf
 
 read -rp "ISO URL: " URL
 read -erp "ISO path: " F
+if [[ ! -f "$F" ]]; then
+  case "$F" in
+    \'*\'|\"*\") F="${F:1:-1}" ;;
+  esac
+fi
 F="${F/#\~/$HOME}"
+if [[ ! -f "$F" || ! -r "$F" ]]; then
+  printf 'ISO file missing or unreadable: %s\n' "$F" >&2
+  exit 1
+fi
 N=$(basename "${F%.iso}")
 T="$N.torrent"
 
