@@ -1,0 +1,4 @@
+#!/bin/sh
+case " $(cat /proc/cmdline) " in
+    *" live-nouveau "*) modprobe nouveau ;;
+esac

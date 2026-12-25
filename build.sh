@@ -4,11 +4,16 @@ set -e
 PROFILE=
 CLEAR=0
 VERBOSE=()
-for ARG in "$@"; do
+LOCATION=
+PREPARE=0
+ARGS=("$@")
+while (($#)); do
+  ARG=$1
+  shift
   case "$ARG" in
     --help|-h)
       cat <<'HELP'
-Usage: ./build.sh [--amd64 | --arm64 | --i386 | --plasma] [--verbose] [--clear]
+Usage: ./build.sh [--amd64 | --arm64 | --i386 | --plasma] [-l DIR] [-p] [--verbose] [--clear]
 
 Choose one build profile or omit it to open the menu.
 
@@ -17,6 +22,9 @@ Choose one build profile or omit it to open the menu.
   --i386      Build for i386
   --plasma    Build Plasma for amd64
   --verbose   Show detailed live-build output
+  -l, --location DIR  Build directly in a new or empty DIR (default: temporary directory in /var/tmp)
+  -p, --prepare       Keep the prepared configuration without building the ISO
+                      --preprare is also accepted
   -c, --clear Remove the build directory even on failure or Ctrl+C, without asking
   -h, --help  Show this help and exit
 
@@ -31,6 +39,15 @@ HELP
       fi
       PROFILE=${ARG#--}
       ;;
+    -l|--location)
+      if [[ -z ${1:-} || $1 == -* ]]; then
+        echo "$ARG requires a directory" >&2
+        exit 1
+      fi
+      LOCATION=$1
+      shift
+      ;;
+    -p|--prepare|--preprare) PREPARE=1 ;;
     --verbose) VERBOSE=(--verbose) ;;
     --clear|-c) CLEAR=1 ;;
     *) echo "Unknown option: $ARG" >&2; exit 1 ;;
@@ -39,7 +56,7 @@ done
 
 SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
 if [ "$EUID" -ne 0 ]; then
-  exec sudo bash "$SCRIPT_PATH" "$@"
+  exec sudo bash "$SCRIPT_PATH" "${ARGS[@]}"
 fi
 
 as_user() {
@@ -49,11 +66,19 @@ as_user() {
 remove_build() {
   trap '' INT
   cd /
-  if grep -qE "^[^ ]+ [^ ]+ [^ ]+ [^ ]+ $BUILD(/| )" /proc/self/mountinfo; then
-    echo "Still mounted, keeping $BUILD" >&2
-    return 1
+  local mountpoint
+  while read -r _ _ _ _ mountpoint _; do
+    printf -v mountpoint '%b' "$mountpoint"
+    if [[ $mountpoint == "$BUILD" || $mountpoint == "$BUILD/"* ]]; then
+      echo "Still mounted, keeping $BUILD" >&2
+      return 1
+    fi
+  done < /proc/self/mountinfo
+  if [ -n "$LOCATION" ]; then
+    find "$BUILD" -xdev -mindepth 1 -delete
+  else
+    rm -rf --one-file-system -- "$BUILD"
   fi
-  rm -rf --one-file-system -- "$BUILD"
 }
 
 interrupted() {
@@ -94,8 +119,23 @@ if ! which git lb &>/dev/null; then
 fi
 
 OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-$PROFILE.iso"
+if [ -n "$LOCATION" ]; then
+  as_user mkdir -p -- "$LOCATION"
+  BUILD=$(as_user realpath -e -- "$LOCATION")
+  if [[ $BUILD == *'"'* || $BUILD == *$'\n'* ]]; then
+    echo "Build location cannot contain double quotes or newlines" >&2
+    exit 1
+  fi
+  CONTENTS=$(as_user find "$BUILD" -mindepth 1 -maxdepth 1 -printf x -quit)
+  if [ -n "$CONTENTS" ]; then
+    echo "Build directory must be empty: $BUILD" >&2
+    exit 1
+  fi
+  as_user mkdir "$BUILD/source"
+else
+  BUILD=$(as_user mktemp -d "/var/tmp/B1ackOS-$PROFILE.XXXXXX")
+fi
 cd "$(dirname -- "$SCRIPT_PATH")"
-BUILD=$(as_user mktemp -d "/var/tmp/B1ackOS-$PROFILE.XXXXXX")
 if [ "$CLEAR" = 1 ]; then
   trap remove_build EXIT
   trap 'exit 130' INT
@@ -124,7 +164,7 @@ as_user bash -ec '
   if [ "$1" = plasma ]; then
     cp -a amd64/config "$2/amd64-config"
   fi
-  cp -a "$1" "$2/source"
+  cp -a "$1/." "$2/source"
 ' bash "$PROFILE" "$BUILD"
 
 cd "$BUILD"
@@ -175,6 +215,15 @@ if [ "$PROFILE" = plasma ]; then
 fi
 as_user cp -a "$SRC/config/." config/
 as_user sed -i "s/@KERNEL@/$KERNEL/g" config/includes.binary/boot/grub/config.cfg
+if [ "$PROFILE" = plasma ]; then
+  as_user sed -i "s/@KERNEL@/$KERNEL/g" config/includes.binary/boot/grub/live-theme/theme.txt
+fi
+if [ "$PREPARE" = 1 ]; then
+  trap - EXIT INT
+  echo "Configuration ready: $BUILD/config"
+  exit 0
+fi
+
 unshare --mount --propagation private lb build "${VERBOSE[@]}"
 
 if [ ! -s "binary/live/vmlinuz-$KERNEL" ] || [ ! -s "binary/live/initrd.img-$KERNEL" ]; then

@@ -1,0 +1,16 @@
+### Advanced options entree
+menuentry 'Live Nouveau' {
+	linux	/live/vmlinuz-@KERNEL@ boot=live live-config.user-fullname="LIVE" components findiso=${iso_path} module_blacklist=nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm,nvidia_peermem live-nouveau
+	initrd	/live/initrd.img-@KERNEL@
+}
+
+menuentry 'Live Terminal' {
+	linux	/live/vmlinuz-@KERNEL@ boot=live live-config.user-fullname="LIVE" components findiso=${iso_path} systemd.unit=multi-user.target
+	initrd	/live/initrd.img-@KERNEL@
+}
+
+menuentry 'Memtest86+' {
+	insmod all_video
+	set gfxpayload=keep
+	linux /live/memtest.bin console=ttyS0,115200
+}
