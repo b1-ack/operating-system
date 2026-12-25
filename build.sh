@@ -1,20 +1,21 @@
 #!/usr/bin/bash
 set -e
 
-ARCH=
+PROFILE=
 CLEAR=0
 VERBOSE=()
 for ARG in "$@"; do
   case "$ARG" in
     --help|-h)
       cat <<'HELP'
-Usage: ./build.sh [--amd64 | --arm64 | --i386] [--verbose] [--clear]
+Usage: ./build.sh [--amd64 | --arm64 | --i386 | --plasma] [--verbose] [--clear]
 
-Choose one architecture or omit it to open the menu.
+Choose one build profile or omit it to open the menu.
 
   --amd64     Build for amd64
   --arm64     Build for arm64
   --i386      Build for i386
+  --plasma    Build Plasma for amd64
   --verbose   Show detailed live-build output
   -c, --clear Remove the build directory even on failure or Ctrl+C, without asking
   -h, --help  Show this help and exit
@@ -23,12 +24,12 @@ Example: ./build.sh --amd64 --verbose
 HELP
       exit 0
       ;;
-    --amd64|--arm64|--i386)
-      if [ -n "$ARCH" ]; then
-        echo "Specify only one architecture: --amd64, --arm64 or --i386" >&2
+    --amd64|--arm64|--i386|--plasma)
+      if [ -n "$PROFILE" ]; then
+        echo "Specify only one build profile: --amd64, --arm64, --i386 or --plasma" >&2
         exit 1
       fi
-      ARCH=${ARG#--}
+      PROFILE=${ARG#--}
       ;;
     --verbose) VERBOSE=(--verbose) ;;
     --clear|-c) CLEAR=1 ;;
@@ -69,19 +70,21 @@ interrupted() {
   exit 130
 }
 
-if [ -z "$ARCH" ]; then
+if [ -z "$PROFILE" ]; then
   echo "1) amd64"
   echo "2) arm64"
   echo "3) i386"
+  echo "4) plasma"
   echo "0) Exit"
-  read -rp "Select architecture [0-3]: " N
+  read -rp "Select build profile [0-4]: " N
 
   case "$N" in
-    1) ARCH=amd64 ;;
-    2) ARCH=arm64 ;;
-    3) ARCH=i386 ;;
+    1) PROFILE=amd64 ;;
+    2) PROFILE=arm64 ;;
+    3) PROFILE=i386 ;;
+    4) PROFILE=plasma ;;
     0) exit 0 ;;
-    *) echo "Invalid architecture"; exit 1 ;;
+    *) echo "Invalid build profile"; exit 1 ;;
   esac
 fi
 
@@ -90,9 +93,9 @@ if ! which git lb &>/dev/null; then
   apt install -y git live-build
 fi
 
-OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-$ARCH.iso"
+OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-$PROFILE.iso"
 cd "$(dirname -- "$SCRIPT_PATH")"
-BUILD=$(as_user mktemp -d "/var/tmp/B1ackOS-$ARCH.XXXXXX")
+BUILD=$(as_user mktemp -d "/var/tmp/B1ackOS-$PROFILE.XXXXXX")
 if [ "$CLEAR" = 1 ]; then
   trap remove_build EXIT
   trap 'exit 130' INT
@@ -118,11 +121,18 @@ as_user bash -ec '
     echo "Git update failed" >&2
     exit 1
   fi
+  if [ "$1" = plasma ]; then
+    cp -a amd64/config "$2/amd64-config"
+  fi
   cp -a "$1" "$2/source"
-' bash "$ARCH" "$BUILD"
+' bash "$PROFILE" "$BUILD"
 
 cd "$BUILD"
 SRC="$BUILD/source"
+ARCH=$PROFILE
+if [ "$PROFILE" = plasma ]; then
+  ARCH=amd64
+fi
 SUITE=sid
 FLAVOUR=$ARCH
 if [ "$ARCH" = i386 ]; then
@@ -160,7 +170,10 @@ fi
 echo "Live kernel: $KERNEL"
 
 as_user bash "$SRC/lb.sh"
-as_user cp -a "$SRC/config" .
+if [ "$PROFILE" = plasma ]; then
+  as_user cp -a "$BUILD/amd64-config/." config/
+fi
+as_user cp -a "$SRC/config/." config/
 as_user sed -i "s/@KERNEL@/$KERNEL/g" config/includes.binary/boot/grub/config.cfg
 unshare --mount --propagation private lb build "${VERBOSE[@]}"
 
