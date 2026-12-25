@@ -13,18 +13,18 @@ while (($#)); do
   case "$ARG" in
     --help|-h)
       cat <<'HELP'
-Usage: ./build.sh [--amd64 | --arm64 | --i386 | --plasma] [-l DIR] [-p] [--verbose] [--clear]
+Usage: ./build.sh [--amd64 | --arm64 | --i386 | --cinnamon | --plasma] [-l DIR] [-p | -c] [--verbose]
 
 Choose one build profile or omit it to open the menu.
 
   --amd64     Build for amd64
   --arm64     Build for arm64
   --i386      Build for i386
+  --cinnamon  Build Cinnamon for amd64
   --plasma    Build Plasma for amd64
   --verbose   Show detailed live-build output
   -l, --location DIR  Build directly in a new or empty DIR (default: temporary directory in /var/tmp)
   -p, --prepare       Keep the prepared configuration without building the ISO
-                      --preprare is also accepted
   -c, --clear Remove the build directory even on failure or Ctrl+C, without asking
   -h, --help  Show this help and exit
 
@@ -32,9 +32,9 @@ Example: ./build.sh --amd64 --verbose
 HELP
       exit 0
       ;;
-    --amd64|--arm64|--i386|--plasma)
+    --amd64|--arm64|--i386|--cinnamon|--plasma)
       if [ -n "$PROFILE" ]; then
-        echo "Specify only one build profile: --amd64, --arm64, --i386 or --plasma" >&2
+        echo "Specify only one build profile: --amd64, --arm64, --i386, --cinnamon or --plasma" >&2
         exit 1
       fi
       PROFILE=${ARG#--}
@@ -47,12 +47,17 @@ HELP
       LOCATION=$1
       shift
       ;;
-    -p|--prepare|--preprare) PREPARE=1 ;;
+    -p|--prepare) PREPARE=1 ;;
     --verbose) VERBOSE=(--verbose) ;;
     --clear|-c) CLEAR=1 ;;
     *) echo "Unknown option: $ARG" >&2; exit 1 ;;
   esac
 done
+
+if (( PREPARE && CLEAR )); then
+  echo "Cannot use --prepare (-p) and --clear (-c) together." >&2
+  exit 1
+fi
 
 SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
 if [ "$EUID" -ne 0 ]; then
@@ -99,15 +104,17 @@ if [ -z "$PROFILE" ]; then
   echo "1) amd64"
   echo "2) arm64"
   echo "3) i386"
-  echo "4) plasma"
+  echo "4) Cinnamon"
+  echo "5) Plasma"
   echo "0) Exit"
-  read -rp "Select build profile [0-4]: " N
+  read -rp "Select build profile [0-5]: " N
 
   case "$N" in
     1) PROFILE=amd64 ;;
     2) PROFILE=arm64 ;;
     3) PROFILE=i386 ;;
-    4) PROFILE=plasma ;;
+    4) PROFILE=cinnamon ;;
+    5) PROFILE=plasma ;;
     0) exit 0 ;;
     *) echo "Invalid build profile"; exit 1 ;;
   esac
@@ -118,7 +125,7 @@ if ! which git lb &>/dev/null; then
   apt install -y git live-build
 fi
 
-OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-$PROFILE.iso"
+OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-${PROFILE^[cp]}.iso"
 if [ -n "$LOCATION" ]; then
   as_user mkdir -p -- "$LOCATION"
   BUILD=$(as_user realpath -e -- "$LOCATION")
@@ -161,18 +168,25 @@ as_user bash -ec '
     echo "Git update failed" >&2
     exit 1
   fi
-  if [ "$1" = plasma ]; then
-    cp -a amd64/config "$2/amd64-config"
-  fi
-  cp -a "$1/." "$2/source"
+  case "$1" in
+    cinnamon)
+      cp -a amd64/. "$2/source"
+      cp -a cinnamon/. "$2/source/config/"
+      ;;
+    plasma)
+      cp -a amd64/config "$2/amd64-config"
+      cp -a plasma/. "$2/source"
+      ;;
+    *) cp -a "$1/." "$2/source" ;;
+  esac
 ' bash "$PROFILE" "$BUILD"
 
 cd "$BUILD"
 SRC="$BUILD/source"
-ARCH=$PROFILE
-if [ "$PROFILE" = plasma ]; then
-  ARCH=amd64
-fi
+case "$PROFILE" in
+  cinnamon|plasma) ARCH=amd64 ;;
+  *) ARCH=$PROFILE ;;
+esac
 SUITE=sid
 FLAVOUR=$ARCH
 if [ "$ARCH" = i386 ]; then
@@ -214,6 +228,7 @@ if [ "$PROFILE" = plasma ]; then
   as_user cp -a "$BUILD/amd64-config/." config/
 fi
 as_user cp -a "$SRC/config/." config/
+as_user rm -rf -- apt.conf sources.list lists empty source amd64-config
 as_user sed -i "s/@KERNEL@/$KERNEL/g" config/includes.binary/boot/grub/config.cfg
 if [ "$PROFILE" = plasma ]; then
   as_user sed -i "s/@KERNEL@/$KERNEL/g" config/includes.binary/boot/grub/live-theme/theme.txt
