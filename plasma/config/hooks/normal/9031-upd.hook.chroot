@@ -1,5 +1,4 @@
 #!/bin/sh
-rm /etc/apt/trusted.gpg.d/deb-multimedia-keyring.key.asc
 apt update
 apt-get install -y nvidia-driver
 ln /boot/mt86+x64 /boot/memtest86+x64.bin || true
