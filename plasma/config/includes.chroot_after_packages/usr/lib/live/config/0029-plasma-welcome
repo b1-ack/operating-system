@@ -1,3 +1,0 @@
-#!/bin/sh
-mkdir -p /etc/skel/.config
-kwriteconfig6 --file /etc/skel/.config/kded5rc --group Module-kded_plasma_welcome --key autoload --type bool false

@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+config=/etc/skel/.config
+mkdir -p "$config"
+
+disable_keys() {
+    file="$config/$1"
+    group=$2
+    shift 2
+    if [ -s "$file" ]; then
+        for key do
+            kwriteconfig6 --file "$file" --group "$group" --key "$key" --type bool false
+        done
+    else
+        {
+            printf '[%s]\n' "$group"
+            printf '%s=false\n' "$@"
+        } > "$file"
+    fi
+}
+
+disable_keys kscreenlockerrc Daemon Autolock LockOnResume
+disable_keys kdeglobals "KDE Action Restrictions" action/lock_screen
+disable_keys kded5rc Module-kded_plasma_welcome autoload
