@@ -125,7 +125,11 @@ if ! which git lb &>/dev/null; then
   apt install -y git live-build
 fi
 
-OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-${PROFILE^[cp]}.iso"
+ISO_PROFILE=$PROFILE
+case "$PROFILE" in
+  cinnamon|plasma) ISO_PROFILE="${PROFILE^}-amd64" ;;
+esac
+OUTPUT="$PWD/B1ackOS-$(date +%Y.%m.%d)-${ISO_PROFILE}.iso"
 if [ -n "$LOCATION" ]; then
   as_user mkdir -p -- "$LOCATION"
   BUILD=$(as_user realpath -e -- "$LOCATION")
